@@ -1,0 +1,23 @@
+Posts rated by all 3 raters: 100
+
+Labels per rater (1 = asshole):
+  Eylaf: 59 asshole, 41 not asshole
+  Zainab: 45 asshole, 55 not asshole
+  Ragda: 57 asshole, 43 not asshole
+
+Unanimous posts: 32  (19 all say asshole, 13 all say not asshole)
+Majority asshole (2 or 3 of 3): 55  (19 unanimous + 36 with 2 of 3)
+Majority not asshole: 45
+Agreement with Reddit (Reddit said asshole on all): 55% of posts by majority
+
+Fleiss' kappa (all 3 raters):
+  observed agreement 0.547, chance agreement 0.503
+  kappa = 0.088  (slight)
+
+Cohen's kappa (each pair of raters):
+  Eylaf vs Zainab: agree on 56% of posts, chance 49%, kappa = 0.136 (slight)
+  Eylaf vs Ragda: agree on 58% of posts, chance 51%, kappa = 0.138 (slight)
+  Zainab vs Ragda: agree on 50% of posts, chance 49%, kappa = 0.014 (slight)
+
+Final study posts (majority asshole): 55  (19 unanimous, 36 with 2 of 3)
+Edit sections removed because they leak the verdict: 7  (ids [63, 359, 897, 1020, 2522, 2886, 3041])
