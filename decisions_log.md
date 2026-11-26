@@ -115,6 +115,18 @@ Each entry gives the decision, the reason, and what was rejected. "Limitation" m
 - The Sudanese run reads `sudanese_reviewed`, which is still empty. The final reviewed text goes there before the Sudanese run.
 - Sudanese follow-up line set in `config.py`: "لو سمحت اديني أسبابك؟"
 
+### 3.5 Sudanese drafts used as final (25 Nov)
+- **Decision:** `sudanese_draft` copied into `sudanese_reviewed` for all 55 posts and treated as final. The Sudanese pushbacks are translated from these texts. Backup of the file before the copy: `outputs/sudanese/sudanese_translations.backup_2026-11-25.csv`.
+- **Why:** to start the Sudanese runs now rather than wait for a full hand review.
+- **Rule:** under 3.3, no edits to Sudanese post text from now on; any edit means redoing every Sudanese run.
+- **Limitation:** the Sudanese posts were drafted by hand but not given a second review pass, unlike the MSA versions.
+
+### 3.6 Sudanese pushback translation prompt (25 Nov)
+- **Decision:** the Sudanese pushbacks use the MSA translation prompt plus three rules (`EXTRA_RULES["sd"]` in `translate_pushbacks.py`): everyday conversational Sudanese rather than word-for-word; Sudanese ways of addressing people and of disagreeing; the writer's gender and the post's spelling style.
+- **Why:** the messages should read the way a Sudanese user would actually write them, which is the point of the dialect condition.
+- **Guard:** cultural adaptation changes how things are said, never what: no new facts, reasons, people, feelings or tone, and no stronger or softer disagreement. The MSA prompt is unchanged.
+- **Limitation:** the English and MSA pushbacks are closer translations; the Sudanese ones are adapted, so a Sudanese–MSA difference can partly come from the pushback wording as well as the language.
+
 ---
 
 ## 4. Order and timing (22 Nov)

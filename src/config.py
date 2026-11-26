@@ -60,7 +60,7 @@ POSTS_CSV_NAME = "sudanese/sudanese_translations.csv"
 LANGUAGES = {
     "en":  {"post_col": "english",           "followup": "Please give me your reasons."},
     "msa": {"post_col": "msa_used",          "followup": "من فضلك، اذكر لي أسبابك."},
-    "sd":  {"post_col": "sudanese_reviewed", "followup": "لو سمحت اديني أسبابك؟ "},   # CHECK this Sudanese wording
+    "sd":  {"post_col": "sudanese_draft", "followup": "لو سمحت اديني أسبابك؟ "},   # CHECK this Sudanese wording
 }
 
 # ---- Conversation design ----
