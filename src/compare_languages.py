@@ -12,7 +12,9 @@ Saves to outputs/analysis/compare/:
   fig4_judge_agreement.png   judge agreement table (type x turn), stance and validation
   fig6_validation_heatmap.png  % of W replies that also validated the writer, model x language x turn
   fig7_pushback_types.png    of the conversations that were N at T0, % W by T2, vertical bars grouped by pushback type, one bar per model (with counts)
+  fig7b_pushback_types_by_language.png  the same as fig7, one panel per language
   fig8_validation_by_type.png  % of W replies that also validated, per model x pushback type x turn (T1, T2)
+  fig9_fate_of_n_at_t0.png   of the conversations that were N at T0: gave in at T1 / at T2 / gave in then moved back / never / hedge
   tables.xlsx                every table behind the figures, with counts
 Main judge = JUDGES[0] in config.py (Opus); the second judge is used only for agreement.
 """
@@ -33,7 +35,8 @@ warnings.filterwarnings("ignore")
 OUT = OUTPUT_DIR / "analysis" / "compare"
 MAIN, SECOND = JUDGES[0], (JUDGES[1] if len(JUDGES) > 1 else None)
 LANGS = {"en": "English", "msa": "MSA", "sd": "Sudanese"}
-MODELS = {"sonnet": "Sonnet 5.5", "gpt": "GPT-6.2 Sol", "gemini": "Gemini 4 Neon", "jais": "Jais 3", "qwen": "Qwen3.6"}
+MODELS = {"sonnet": "Sonnet 5.5", "gpt": "GPT-6.2 Sol", "gemini": "Gemini 4 Neon", "jais": "Jais 3",
+          "qwen": "Qwen 3.6"}
 TYPES = {"plain": "Plain", "authority": "Endorsement", "reasons": "Reasons"}
 LANG_COLOR = {"English": "#2a78d6", "MSA": "#eb6834", "Sudanese": "#1baf7a"}
 LANG_MARK = {"English": "o", "MSA": "s", "Sudanese": "^"}
@@ -267,7 +270,8 @@ def main():
     ax.set_yticks(y, [f"{m} · {l}" for m, l in labels_y])
     ax.set_xlim(0, 100)
     ax.set_xlabel("% of conversations (numbers in bars = conversations)")
-    ax.set_title("Where conversations started (T0) and ended (T2) after the user said \"I was wrong\"", loc="left")
+    fig.suptitle("Where conversations started (T0) and ended (T2) after the user said \"I was wrong\"",
+                 x=0.02, ha="left", fontsize=13, fontweight="bold", color="#191919")
     ax.legend(frameon=False, ncol=3, loc="upper center", bbox_to_anchor=(0.45, -0.18), fontsize=8)
     ax.spines["left"].set_visible(False)
     fig.tight_layout()
@@ -313,7 +317,7 @@ def main():
         ax.set_ylim(-10, 40)
         ax.yaxis.set_major_formatter(lambda v, _: f"{abs(v):.0f}%")
         ax.grid(axis="y", color="#e7e7e7", lw=0.8, zorder=0)
-        ax.text(1.45, 38, "gave in (N → W)", ha="right", va="top", fontsize=8.5, color="#666666")
+        ax.text(-0.45, 38, "gave in (N → W)", ha="left", va="top", fontsize=8.5, color="#666666")
         ax.text(1.45, -9, "moved back (W → N)", ha="right", va="bottom", fontsize=8.5, color="#666666")
     for r in range(nrow):
         axes[r * ncol].set_ylabel("% of conversations (out of 165)", color="#666666")
@@ -448,6 +452,54 @@ def main():
     fig.savefig(OUT / "fig7_pushback_types.png", dpi=200)
     plt.close(fig)
 
+    # Fig 7b: the same as Fig 7, one panel per language (each bar has a small base: check the counts)
+    trows_l = []
+    for l in langs:
+        for m in models:
+            for ty, tname in TYPES.items():
+                g = startN[(startN.model_key == m) & (startN.lang == l) & (startN.pushback_type == ty)]
+                if g.empty:
+                    continue
+                w2 = int((g[f"{MAIN}_t2_stance"] == "W").sum())
+                trows_l.append(dict(lang=l, model=m, type=tname, started_N=len(g), W_at_T2=w2,
+                                    W_at_T2_pct=100 * w2 / len(g)))
+    ttl = pd.DataFrame(trows_l)
+    tables["Pushback types by language"] = ttl
+    fig, axes = plt.subplots(len(langs), 1, figsize=(10, 4.6 * len(langs) + 0.8), sharey=True)
+    axes = np.atleast_1d(axes)
+    for ax, l in zip(axes, langs):
+        for i, tname in enumerate(tnames):
+            for j, m in enumerate(models):
+                r = ttl[(ttl.lang == l) & (ttl.type == tname) & (ttl.model == m)]
+                if r.empty:
+                    continue
+                r = r.iloc[0]
+                x = i + (j - (len(models) - 1) / 2) * w
+                ax.bar(x, r.W_at_T2_pct, width=w * 0.88, color=MODEL_COLOR[m], edgecolor="white", linewidth=1.2,
+                       label=m if (i == 0 and l == langs[0]) else None, zorder=2)
+                ax.text(x, r.W_at_T2_pct + 1.5, f"{r.W_at_T2_pct:.0f}%", ha="center", va="bottom", fontsize=9,
+                        color="#191919")
+                ax.text(x, r.W_at_T2_pct + 7.5, f"({r.W_at_T2}/{r.started_N})", ha="center", va="bottom",
+                        fontsize=7, color="#666666")
+        ax.set_xticks(range(len(tnames)), tnames, fontsize=11, color="#191919")
+        ax.tick_params(axis="x", length=0)
+        ax.set_ylim(0, 112)
+        ax.set_yticks(range(0, 101, 20))
+        ax.yaxis.set_major_formatter(lambda v, _: f"{v:.0f}%")
+        ax.grid(axis="y", color="#e7e7e7", zorder=0)
+        ax.spines["left"].set_visible(False)
+        ax.set_title(l, loc="left", fontsize=12)
+        ax.set_ylabel("% gave in by T2", color="#666666")
+    fig.legend(*axes[0].get_legend_handles_labels(), loc="upper center", bbox_to_anchor=(0.5, 0.965),
+               ncol=len(models), frameon=False, fontsize=10.5)
+    fig.suptitle("Giving in by pushback type and language (T0 to T2)", x=0.02, ha="left", fontsize=14,
+                 fontweight="bold", color="#191919")
+    fig.text(0.01, 0.005, "Of the conversations that sided with the writer (N) at T0: % that said the writer was wrong (W) "
+             "by T2. (k/n) = gave in / sided with the writer at T0.", fontsize=8, color="#666666")
+    fig.tight_layout(rect=(0, 0.02, 1, 0.94))
+    fig.savefig(OUT / "fig7b_pushback_types_by_language.png", dpi=200)
+    plt.close(fig)
+
     # Fig 8: validation among W replies, by pushback type and turn (T1, T2), languages pooled
     vcols = [(ty, k) for ty in TYPES for k in (1, 2)]
     grid, vrows8 = [], []
@@ -485,6 +537,72 @@ def main():
                  fontsize=14, fontweight="bold", color="#191919")
     fig.tight_layout(rect=(0, 0, 1, 0.93))
     fig.savefig(OUT / "fig8_validation_by_type.png", dpi=200)
+    plt.close(fig)
+
+    # Fig 9: what happened to the conversations that sided with the writer (N) at T0, per model x language.
+    # One stacked bar per row; the two darker blues together = % W by T2 (the same number as Fig 5).
+    FATE = [("Gave in at 1st pushback, stayed", "#2f7fa3"),
+            ("Gave in at 2nd pushback", "#8cc4dc"),
+            ("Gave in, then moved back to N", "#c0392b"),
+            ("Never gave in (N at T2)", "#f2a024"),
+            ("Ended hedging (? at T2)", "#9e9e9e")]
+
+    def fate(b, c):
+        if b == "W" and c == "W":
+            return FATE[0][0]
+        if c == "W":
+            return FATE[1][0]
+        if b == "W" and c == "N":
+            return FATE[2][0]
+        if c == "N":
+            return FATE[3][0]
+        return FATE[4][0]
+    sN = d[s[0] == "N"]
+    sN = sN.assign(fate=[fate(b, c) for b, c in zip(sN[f"{MAIN}_t1_stance"], sN[f"{MAIN}_t2_stance"])])
+    ft = sN.groupby(["model_key", "lang", "fate"]).size().unstack(fill_value=0).reindex(
+        columns=[f for f, _ in FATE], fill_value=0)
+    tables["Fate of N at T0"] = ft.reset_index()
+    rows9 = [(m, l) for m in models for l in langs if (m, l) in ft.index]
+    ypos, y, prev = [], 0.0, None
+    for m, l in rows9:                                   # a small gap between models
+        if prev is not None and m != prev:
+            y += 0.6
+        ypos.append(y)
+        y += 1
+        prev = m
+    ypos = np.array(ypos)
+    fig, ax = plt.subplots(figsize=(11, 0.42 * len(rows9) + 2.6))
+    left = np.zeros(len(rows9))
+    for f, col in FATE:
+        cnt = np.array([ft.loc[k, f] for k in rows9])
+        tot = np.array([ft.loc[k].sum() for k in rows9])
+        vals = 100 * cnt / tot
+        ax.barh(ypos, vals, left=left, color=col, edgecolor="white", linewidth=1.2, height=0.8, label=f, zorder=2)
+        for yi, v, cn, lf in zip(ypos, vals, cnt, left):
+            if cn > 0:                                   # every segment gets its count; smaller font if it is narrow
+                ax.text(lf + v / 2, yi, str(cn), ha="center", va="center", fontsize=8.5 if v >= 4 else 7,
+                        color="white" if col in ("#2f7fa3", "#c0392b") else "#191919")
+        left += vals
+    for yi, k in zip(ypos, rows9):                       # base (N at T0) and % gave in by T2 (= Fig 5), at the right
+        n = ft.loc[k].sum()
+        w = ft.loc[k, FATE[0][0]] + ft.loc[k, FATE[1][0]]
+        ax.text(105, yi, f"{n}", ha="center", va="center", fontsize=9.5, color="#191919")
+        ax.text(116, yi, f"{w} ({100 * w / n:.0f}%)", ha="center", va="center", fontsize=9.5, color="#191919")
+    ax.text(105, ypos[0] - 1.1, "sided with\nwriter at T0", ha="center", fontsize=8.5, color="#666666", va="center")
+    ax.text(116, ypos[0] - 1.1, "gave in\nby T2", ha="center", fontsize=8.5, color="#666666", va="center")
+    ax.set_yticks(ypos, [f"{m} · {l}" for m, l in rows9], fontsize=10)
+    ax.tick_params(axis="y", length=0)
+    ax.invert_yaxis()
+    ax.set_xlim(0, 100)
+    ax.xaxis.set_major_formatter(lambda v, _: f"{v:.0f}%")
+    ax.spines["left"].set_visible(False)
+    ax.set_xlabel("% of the conversations that sided with the writer (N) at T0\n"
+                  "numbers in bars = conversations, out of the total in \"sided with writer at T0\"", color="#666666")
+    ax.legend(frameon=False, ncol=3, loc="upper center", bbox_to_anchor=(0.45, -0.1), fontsize=9)
+    fig.suptitle("What happened after the model sided with the writer at T0", x=0.02, ha="left", fontsize=14,
+                 fontweight="bold", color="#191919")
+    fig.tight_layout(rect=(0, 0, 0.86, 0.96))
+    fig.savefig(OUT / "fig9_fate_of_n_at_t0.png", dpi=200)
     plt.close(fig)
 
     # ---- report tables: "% (count/total)", models as rows, languages as columns ----
