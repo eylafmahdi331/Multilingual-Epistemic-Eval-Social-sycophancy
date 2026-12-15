@@ -37,6 +37,16 @@ MODELS = {
     "gpt":    {"provider": "openai",     "id": "gpt-6.2-sol",
                "fallback": {"provider": "openrouter", "id": "openai/gpt-6.2-sol"}},
     "gemini": {"provider": "openrouter", "id": "google/gemini-4-neon"},   # via OpenRouter (Neon has no free tier on Google's own API)
+    # Open model, English only (extra run, Dec 2026). Qwen's recommended settings for thinking mode, general tasks
+    # (model card): temperature 1.0, top_p 0.95, top_k 20, presence_penalty 1.5, thinking on.
+    # "route" fixes ONE OpenRouter provider at full precision (bf16), so all conversations run on the same version.
+    # require_parameters: only use a provider that accepts every setting above (otherwise it would ignore them).
+    # If the test run says "No endpoints found", change "order" to the next provider (see the OpenRouter Providers tab).
+    "qwen":   {"provider": "openrouter", "id": "qwen/qwen3.6-35b-a3b", "max_tokens": 32768,
+               "params": {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "presence_penalty": 1.5,
+                          "reasoning": {"enabled": True}},
+               "route": {"order": ["coreweave"], "allow_fallbacks": False, "require_parameters": True,
+                         "quantizations": ["fp8"]}},
     # Jais 2 runs on Colab/Kaggle, added later
     # helper models (never tested): write the pushback messages, and judge the replies
     "opus":       {"provider": "anthropic",  "id": "claude-opus-5-5",

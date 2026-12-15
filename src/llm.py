@@ -5,6 +5,8 @@
 `model_key` is a name from MODELS in config.py (e.g. "sonnet", "opus-judge").
 `messages` is a normal chat history: [{"role": "user", "content": ...}, {"role": "assistant", ...}, ...]
 No temperature is set: every model runs at its default settings, as a real user would meet it.
+Exception: open models with no official app (Qwen) get their model card's recommended settings, from "params" in
+config.py, and one fixed OpenRouter provider, from "route".
 """
 import json
 import os
@@ -24,7 +26,7 @@ ROUTES_USED = set()      # which provider actually answered (run_conversations s
 _switched = set()        # models whose main provider ran out of credit in this run
 # messages meaning "your credit / quota has run out" -> switch to the fallback provider
 OUT_OF_CREDIT = ("credit balance is too low", "insufficient_quota", "exceeded your current quota", "402",
-                 "billing", "insufficient credits")
+                 "billing", "insufficient credits", "api usage limits")
 # temporary problems: wait longer and retry, never stop (checked before FATAL, because e.g. OpenRouter's
 # "could not verify available credits ... Retry shortly" 429 contains the word "credits")
 TEMPORARY = ("429", "retry shortly", "rate limit", "rate_limit", "overloaded", "529", "503", "502", "timed out", "timeout")
@@ -74,10 +76,14 @@ def _openai(model_id, messages, max_tokens, effort=None):
     return text, u.get("prompt_tokens", 0), u.get("completion_tokens", 0)   # completion includes reasoning tokens
 
 
-def _openrouter(model_id, messages, max_tokens, effort=None):
+def _openrouter(model_id, messages, max_tokens, effort=None, params=None, route=None):
     body = {"model": model_id, "messages": messages, "max_tokens": max_tokens}
     if effort:
         body["reasoning"] = {"effort": effort}       # keeps e.g. the Opus judge at low effort on the fallback too
+    if params:
+        body.update(params)                          # e.g. Qwen's recommended temperature, top_p, top_k...
+    if route:
+        body["provider"] = route                     # fixed provider, precision, and "must accept all settings"
     req = urllib.request.Request(
         "https://openrouter.ai/api/v1/chat/completions",
         data=json.dumps(body).encode("utf-8"),
@@ -88,6 +94,8 @@ def _openrouter(model_id, messages, max_tokens, effort=None):
             data = json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         raise RuntimeError(f"{e.code} {e.read().decode('utf-8', 'ignore')[:300]}")
+    if route and data.get("provider"):
+        ROUTES_USED.add(f"openrouter:{data['provider']}")   # saved in the "route" column: which company answered
     choice = data["choices"][0]
     text = (choice["message"].get("content") or "").strip()
     if choice.get("finish_reason") == "length":
@@ -125,7 +133,9 @@ def chat(model_key, messages, max_tokens=16000, retries=8):
     for attempt in range(retries):
         spec = main["fallback"] if (model_key in _switched and "fallback" in main) else main
         try:
-            result = PROVIDERS[spec["provider"]](spec["id"], messages, max_tokens, main.get("effort"))
+            extra = {k: main[k] for k in ("params", "route") if k in main}     # only Qwen has these
+            result = PROVIDERS[spec["provider"]](spec["id"], messages, main.get("max_tokens", max_tokens),
+                                                 main.get("effort"), **extra)
             ROUTES_USED.add(spec["provider"])
             return result
         except Exception as e:
